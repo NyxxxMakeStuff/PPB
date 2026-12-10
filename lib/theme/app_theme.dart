@@ -23,15 +23,14 @@ class AppColors {
 class AppTheme {
   static ThemeData get theme {
     return ThemeData(
-      useMaterial3: true,
-      scaffoldBackgroundColor: AppColors.background,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: AppColors.darkCharcoal,
-        primary: AppColors.darkCharcoal,
-        secondary: AppColors.accentOrange,
-        background: AppColors.background,
-        surface: AppColors.cardBg,
-      ),
+        useMaterial3: true,
+        scaffoldBackgroundColor: AppColors.background,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: AppColors.darkCharcoal,
+          primary: AppColors.darkCharcoal,
+          secondary: AppColors.accentOrange,
+          surface: AppColors.cardBg,
+        ),
       fontFamily: 'Roboto',
       appBarTheme: const AppBarTheme(
         backgroundColor: AppColors.background,

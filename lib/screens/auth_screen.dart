@@ -10,9 +10,9 @@ class AuthScreen extends StatefulWidget {
 }
 
 class _AuthScreenState extends State<AuthScreen> {
-  final TextEditingController _nameController = TextEditingController(text: 'Budi');
-  final TextEditingController _emailController = TextEditingController(text: 'budi@example.com');
-  final TextEditingController _passwordController = TextEditingController(text: 'rahasia123');
+  final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _emailController = TextEditingController();
+  final TextEditingController _passwordController = TextEditingController();
   bool _obscurePassword = true;
   bool _isRegistering = false;
 

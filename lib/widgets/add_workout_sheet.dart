@@ -15,7 +15,7 @@ class _AddWorkoutSheetState extends State<AddWorkoutSheet> {
   final TextEditingController _setsController = TextEditingController(text: '3 set × 10');
   final TextEditingController _valueController = TextEditingController(text: '30 rep');
   WorkoutCategory _selectedCategory = WorkoutCategory.beban;
-  int _durationMins = 15;
+  final int _durationMins = 15;
 
   void _saveWorkout() async {
     final title = _titleController.text.trim();

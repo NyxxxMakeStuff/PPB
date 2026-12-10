@@ -8,10 +8,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class ApiService {
   static String get baseUrl {
-    if (!kIsWeb && Platform.isAndroid) {
-      return 'http://192.168.1.3:3000/api';
-    }
-    return 'http://192.168.1.3:3000/api';
+    const override = String.fromEnvironment('API_BASE_URL');
+    if (override.isNotEmpty) return override;
+    return 'http://localhost:3000/api';
   }
 
   static const String _accessTokenKey = 'access_token';
@@ -541,7 +540,6 @@ class ApiService {
   }
 
   static dynamic _parseResponse(http.Response response) {
-    debugPrint('API Response (${response.statusCode}): ${response.body}');
     if (response.statusCode == 204 || response.body.trim().isEmpty) {
       return {};
     }
