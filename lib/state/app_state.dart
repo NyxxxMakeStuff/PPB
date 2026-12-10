@@ -16,6 +16,57 @@ class AppStateProvider extends InheritedNotifier<AppState> {
   }
 }
 
+List<MealEntry> _createDemoMeals() => [
+      MealEntry(
+        id: 'm1',
+        categoryTime: 'SARAPAN · 07.15',
+        title: 'Oatmeal & Telur Rebus',
+        totalCalories: 450,
+        portionInfo: '1 porsi · 250g',
+        estimateInfo: 'Pencatatan mandiri',
+        proteinG: 25,
+        carbsG: 50,
+        fatG: 12,
+        ingredients: [
+          Ingredient(name: 'Oatmeal', detail: '50g', calories: 150),
+          Ingredient(name: 'Telur Rebus', detail: '2 butir', calories: 140),
+          Ingredient(name: 'Susu Low Fat', detail: '200ml', calories: 160),
+        ],
+      ),
+      MealEntry(
+        id: 'm2',
+        categoryTime: 'SIANG · 12.30',
+        title: 'Nasi Merah & Dada Ayam Grill',
+        totalCalories: 600,
+        portionInfo: '1 porsi · 350g',
+        estimateInfo: 'Pencatatan mandiri',
+        proteinG: 45,
+        carbsG: 65,
+        fatG: 10,
+        ingredients: [
+          Ingredient(name: 'Nasi Merah', detail: '150g', calories: 170),
+          Ingredient(name: 'Dada Ayam Grill', detail: '150g', calories: 250),
+          Ingredient(name: 'Sayur Bayam & Brokoli', detail: '100g', calories: 80),
+          Ingredient(name: 'Minyak Zaitun', detail: '1 sdt', calories: 100),
+        ],
+      ),
+    ];
+
+MealEntry _createCurrentMeal() => MealEntry(
+      id: 'm1',
+      categoryTime: 'SARAPAN · 07.15',
+      title: 'Menu Harian',
+      totalCalories: 550,
+      portionInfo: '1 porsi',
+      estimateInfo: 'Pencatatan mandiri',
+      proteinG: 30,
+      carbsG: 60,
+      fatG: 18,
+      ingredients: [
+        Ingredient(name: 'Makanan Utama', detail: '1 porsi', calories: 550),
+      ],
+    );
+
 class AppState extends ChangeNotifier {
   bool _isLoggedIn = false;
   bool _isLoading = false;
@@ -49,56 +100,9 @@ class AppState extends ChangeNotifier {
 
   final List<WorkoutItem> _workouts = [];
 
-  final List<MealEntry> _meals = [
-    MealEntry(
-      id: 'm1',
-      categoryTime: 'SARAPAN · 07.15',
-      title: 'Oatmeal & Telur Rebus',
-      totalCalories: 450,
-      portionInfo: '1 porsi · 250g',
-      estimateInfo: 'Pencatatan mandiri',
-      proteinG: 25,
-      carbsG: 50,
-      fatG: 12,
-      ingredients: [
-        Ingredient(name: 'Oatmeal', detail: '50g', calories: 150),
-        Ingredient(name: 'Telur Rebus', detail: '2 butir', calories: 140),
-        Ingredient(name: 'Susu Low Fat', detail: '200ml', calories: 160),
-      ],
-    ),
-    MealEntry(
-      id: 'm2',
-      categoryTime: 'SIANG · 12.30',
-      title: 'Nasi Merah & Dada Ayam Grill',
-      totalCalories: 600,
-      portionInfo: '1 porsi · 350g',
-      estimateInfo: 'Pencatatan mandiri',
-      proteinG: 45,
-      carbsG: 65,
-      fatG: 10,
-      ingredients: [
-        Ingredient(name: 'Nasi Merah', detail: '150g', calories: 170),
-        Ingredient(name: 'Dada Ayam Grill', detail: '150g', calories: 250),
-        Ingredient(name: 'Sayur Bayam & Brokoli', detail: '100g', calories: 80),
-        Ingredient(name: 'Minyak Zaitun', detail: '1 sdt', calories: 100),
-      ],
-    ),
-  ];
+  final List<MealEntry> _meals = _createDemoMeals();
 
-  MealEntry _currentMeal = MealEntry(
-    id: 'm1',
-    categoryTime: 'SARAPAN · 07.15',
-    title: 'Menu Harian',
-    totalCalories: 550,
-    portionInfo: '1 porsi',
-    estimateInfo: 'Pencatatan mandiri',
-    proteinG: 30,
-    carbsG: 60,
-    fatG: 18,
-    ingredients: [
-      Ingredient(name: 'Makanan Utama', detail: '1 porsi', calories: 550),
-    ],
-  );
+  MealEntry _currentMeal = _createCurrentMeal();
 
   bool get isLoggedIn => _isLoggedIn;
   bool get isLoading => _isLoading;
@@ -119,6 +123,99 @@ class AppState extends ChangeNotifier {
       return _workouts;
     }
     return _workouts.where((w) => w.category == _selectedWorkoutFilter).toList();
+  }
+
+  Map<String, dynamic> _recordFromResponse(Map<String, dynamic> response) {
+    final data = response['data'];
+    return data is Map ? Map<String, dynamic>.from(data) : response;
+  }
+
+  int? _recordId(dynamic record) {
+    if (record is! Map) return null;
+    final id = int.tryParse(record['id']?.toString() ?? '');
+    return id != null && id > 0 ? id : null;
+  }
+
+  double? _parseGrams(String value) {
+    final match = RegExp(r'(\d+(?:[.,]\d+)?)\s*g(?:ram)?\b', caseSensitive: false).firstMatch(value);
+    final grams = double.tryParse(match?.group(1)?.replaceAll(',', '.') ?? '');
+    return grams != null && grams > 0 && grams <= 999999.99 ? grams : null;
+  }
+
+  double _gramsFrom(String value, {double fallback = 100.0}) {
+    return _parseGrams(value) ?? fallback;
+  }
+
+  double _per100g(double amount, double grams) {
+    return double.parse((amount * 100 / grams).toStringAsFixed(2));
+  }
+
+  Future<int> _ensureFood({
+    required String name,
+    required double caloriesPer100g,
+    required double proteinPer100g,
+    required double carbsPer100g,
+    required double fatPer100g,
+    List<dynamic>? catalog,
+  }) async {
+    final normalizedName = name.trim().toLowerCase();
+    final foods = catalog ?? await ApiService.getFoods();
+    for (final food in foods) {
+      if (food is Map && food['nama']?.toString().trim().toLowerCase() == normalizedName) {
+        final id = _recordId(food);
+        if (id != null) return id;
+      }
+    }
+
+    final response = await ApiService.createFood(
+      nama: name.trim(),
+      kaloriPer100g: caloriesPer100g,
+      proteinPer100g: proteinPer100g,
+      karboPer100g: carbsPer100g,
+      lemakPer100g: fatPer100g,
+    );
+    final id = _recordId(_recordFromResponse(response));
+    if (id == null) {
+      throw ApiException('Backend tidak mengembalikan ID makanan yang valid.', 502);
+    }
+    catalog?.add(_recordFromResponse(response));
+    return id;
+  }
+
+  Future<int> _ensureExercise({
+    required String name,
+    required WorkoutCategory category,
+  }) async {
+    final normalizedName = name.trim().toLowerCase();
+    final exercises = await ApiService.getExercises();
+    for (final exercise in exercises) {
+      if (exercise is Map && exercise['nama']?.toString().trim().toLowerCase() == normalizedName) {
+        final id = _recordId(exercise);
+        if (id != null) return id;
+      }
+    }
+
+    final categoryName = switch (category) {
+      WorkoutCategory.kardio => 'cardio',
+      WorkoutCategory.core => 'core',
+      _ => 'strength',
+    };
+    final metValue = switch (category) {
+      WorkoutCategory.kardio => 7.0,
+      WorkoutCategory.core => 3.8,
+      _ => 5.0,
+    };
+    final response = await ApiService.createExercise(
+      nama: name.trim(),
+      kategori: categoryName,
+      ototUtama: 'umum',
+      metValue: metValue,
+    );
+    final id = _recordId(_recordFromResponse(response));
+    if (id == null) {
+      throw ApiException('Backend tidak mengembalikan ID latihan yang valid.', 502);
+    }
+    return id;
   }
 
   AppState() {
@@ -234,70 +331,183 @@ class AppState extends ChangeNotifier {
     _isLoggedIn = false;
     _isGuestMode = false;
     _workouts.clear();
-    _caloriesConsumed = 0;
-    _proteinConsumed = 0;
     _exerciseMinutes = 0;
+    _meals
+      ..clear()
+      ..addAll(_createDemoMeals());
+    _currentMeal = _createCurrentMeal();
+    _recalculateTotals();
     notifyListeners();
   }
 
   Future<void> refreshDataFromApi() async {
     if (_isGuestMode) return;
     try {
-      // 1. Refresh profile info
       try {
         final userJson = await ApiService.getMe();
         _userProfile = UserProfile.fromJson(userJson, defaultWeight: _userProfile.weightKg);
-      } catch (_) {}
+      } catch (e) {
+        debugPrint('Failed to refresh user profile: $e');
+      }
 
-      // 2. Refresh weight logs
       try {
         final weightLogs = await ApiService.getBodyWeightLogs();
         if (weightLogs.isNotEmpty) {
           final lastLog = weightLogs.last;
-          if (lastLog is Map<String, dynamic> && lastLog['berat_kg'] != null) {
+          if (lastLog is Map && lastLog['berat_kg'] != null) {
             final wVal = double.tryParse(lastLog['berat_kg'].toString());
             if (wVal != null) {
               _userProfile = _userProfile.copyWith(weightKg: wVal.round());
             }
           }
         }
-      } catch (_) {}
+      } catch (e) {
+        debugPrint('Failed to refresh body weight logs: $e');
+      }
 
-      // 3. Refresh workout logs
       final workoutLogs = await ApiService.getWorkoutLogs();
+      final workoutLogItems = await ApiService.getWorkoutLogItems();
+      final exercises = await ApiService.getExercises();
+      final exercisesById = <int, Map<String, dynamic>>{};
+      for (final exercise in exercises) {
+        if (exercise is Map) {
+          final exerciseId = _recordId(exercise);
+          if (exerciseId != null) {
+            exercisesById[exerciseId] = Map<String, dynamic>.from(exercise);
+          }
+        }
+      }
+      final workoutItemsByLogId = <int, List<Map<String, dynamic>>>{};
+      for (final item in workoutLogItems) {
+        if (item is! Map) continue;
+        final workoutId = int.tryParse(item['workout_log_id']?.toString() ?? '');
+        if (workoutId == null) continue;
+        workoutItemsByLogId.putIfAbsent(workoutId, () => []).add(Map<String, dynamic>.from(item));
+      }
+
       _workouts.clear();
       int totalMinutes = 0;
       for (var item in workoutLogs) {
-        if (item is Map<String, dynamic>) {
-          final workoutItem = WorkoutItem.fromJson(item);
+        if (item is Map) {
+          final workoutData = Map<String, dynamic>.from(item);
+          final workoutId = _recordId(workoutData);
+          final detailItems = workoutId == null ? <Map<String, dynamic>>[] : workoutItemsByLogId[workoutId] ?? [];
+          if (detailItems.isNotEmpty) {
+            final linkedExercises = detailItems
+                .map((detail) => exercisesById[int.tryParse(detail['exercise_id']?.toString() ?? '') ?? -1])
+                .whereType<Map<String, dynamic>>()
+                .toList();
+            if (workoutData['kategori'] == null && linkedExercises.isNotEmpty) {
+              workoutData['kategori'] = linkedExercises.first['kategori'];
+            }
+            if (workoutData['catatan'] == null || workoutData['catatan'].toString().trim().isEmpty) {
+              workoutData['catatan'] = linkedExercises.map((exercise) => exercise['nama']).whereType<String>().toSet().join(' + ');
+            }
+            if (!workoutData['catatan'].toString().contains(' - ')) {
+              workoutData['rincian'] = detailItems
+                  .map((detail) => '${detail['reps']} rep${detail['beban_kg'] == null ? '' : ' · ${detail['beban_kg']} kg'}')
+                  .join(', ');
+            }
+          }
+          final workoutItem = WorkoutItem.fromJson(workoutData);
           _workouts.add(workoutItem);
-          final dur = int.tryParse(item['total_durasi_menit']?.toString() ?? item['durasi_menit']?.toString() ?? '0') ?? 0;
+          final dur = int.tryParse(
+                item['total_durasi_menit']?.toString() ?? item['durasi_menit']?.toString() ?? '0',
+              ) ??
+              0;
           totalMinutes += dur;
         }
       }
       _exerciseMinutes = totalMinutes;
 
-      // 4. Refresh nutrition logs & items
-      int totalKcal = 0;
-      int totalProt = 0;
-
-      try {
-        final items = await ApiService.getNutritionLogItems();
-        if (items.isNotEmpty) {
-          for (var it in items) {
-            if (it is Map<String, dynamic>) {
-              final kcal = double.tryParse(it['kalori']?.toString() ?? '0') ?? 0;
-              final prot = double.tryParse(it['protein_g']?.toString() ?? '0') ?? 0;
-              totalKcal += kcal.round();
-              totalProt += prot.round();
-            }
-          }
+      final nutritionLogs = await ApiService.getNutritionLogs();
+      final nutritionItems = await ApiService.getNutritionLogItems();
+      final foods = await ApiService.getFoods();
+      final foodsById = <int, String>{};
+      for (final food in foods) {
+        if (food is Map) {
+          final foodId = _recordId(food);
+          if (foodId != null) foodsById[foodId] = food['nama']?.toString() ?? 'Makanan';
         }
-      } catch (_) {}
+      }
 
-      _caloriesConsumed = totalKcal;
-      _proteinConsumed = totalProt;
-      _weeklyCalories['Kam'] = _caloriesConsumed;
+      final itemsByLogId = <int, List<Map<String, dynamic>>>{};
+      for (final item in nutritionItems) {
+        if (item is! Map) continue;
+        final logId = int.tryParse(item['nutrition_log_id']?.toString() ?? '');
+        if (logId == null) continue;
+        itemsByLogId.putIfAbsent(logId, () => []).add(Map<String, dynamic>.from(item));
+      }
+
+      final today = DateTime.now().toIso8601String().split('T').first;
+      final restoredMeals = <MealEntry>[];
+      for (final log in nutritionLogs.reversed) {
+        if (log is! Map) continue;
+        final logId = _recordId(log);
+        if (logId == null || log['tanggal']?.toString().split('T').first != today) continue;
+
+        final items = itemsByLogId[logId] ?? [];
+        final ingredients = <Ingredient>[];
+        final itemIds = <int>[];
+        final foodIds = <int>[];
+        var totalCalories = 0.0;
+        var totalProtein = 0.0;
+        var totalCarbs = 0.0;
+        var totalFat = 0.0;
+        var totalGrams = 0.0;
+
+        for (final item in items) {
+          final foodId = int.tryParse(item['food_id']?.toString() ?? '');
+          final grams = double.tryParse(item['jumlah_gram']?.toString() ?? '') ?? 0.0;
+          final calories = double.tryParse(item['kalori']?.toString() ?? '') ?? 0.0;
+          final protein = double.tryParse(item['protein_g']?.toString() ?? '') ?? 0.0;
+          final carbs = double.tryParse(item['karbo_g']?.toString() ?? '') ?? 0.0;
+          final fat = double.tryParse(item['lemak_g']?.toString() ?? '') ?? 0.0;
+          final itemId = _recordId(item);
+          if (itemId != null) itemIds.add(itemId);
+          if (foodId != null) foodIds.add(foodId);
+          totalGrams += grams;
+          totalCalories += calories;
+          totalProtein += protein;
+          totalCarbs += carbs;
+          totalFat += fat;
+          ingredients.add(
+            Ingredient(
+              name: foodId == null ? 'Makanan' : foodsById[foodId] ?? 'Makanan #$foodId',
+              detail: '${grams.toStringAsFixed(grams.truncateToDouble() == grams ? 0 : 2)}g',
+              calories: calories.round(),
+            ),
+          );
+        }
+
+        final mealTime = log['waktu_makan']?.toString() ?? 'makanan';
+        final ingredientNames = ingredients.map((item) => item.name).toSet().toList();
+        final title = ingredientNames.isEmpty ? 'Catatan makanan' : ingredientNames.join(' + ');
+        restoredMeals.add(
+          MealEntry(
+            id: logId.toString(),
+            categoryTime: '${mealTime.toUpperCase()} · $today',
+            title: title,
+            totalCalories: totalCalories.round(),
+            portionInfo: '${totalGrams.toStringAsFixed(totalGrams.truncateToDouble() == totalGrams ? 0 : 2)}g',
+            estimateInfo: 'Tersimpan di server',
+            proteinG: totalProtein.round(),
+            carbsG: totalCarbs.round(),
+            fatG: totalFat.round(),
+            ingredients: ingredients,
+            nutritionLogId: logId,
+            nutritionLogItemIds: itemIds,
+            foodIds: foodIds,
+          ),
+        );
+      }
+      _meals
+        ..clear()
+        ..addAll(restoredMeals);
+      if (_meals.isNotEmpty) {
+        _currentMeal = _meals.first;
+      }
+      _recalculateTotals();
     } catch (e) {
       debugPrint('Error fetching data from backend API: $e');
     }
@@ -322,7 +532,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> updateUserTargets({
+  Future<String?> updateUserTargets({
     int? targetKcal,
     int? targetProteinG,
     int? targetCarbsG,
@@ -365,8 +575,10 @@ class AppState extends ChangeNotifier {
         }
       } catch (e) {
         debugPrint('Failed to sync profile update to server: $e');
+        return e.toString();
       }
     }
+    return null;
   }
 
   void updateUserSettings({String? unitSystem, String? workoutReminder, String? exportFormat}) {
@@ -378,7 +590,26 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> addWorkout({
+  Map<String, num> _parseWorkoutSet(String subtitle, String value, int durationMinutes) {
+    final setMatch = RegExp(r'(\d+)\s*(?:set)?\s*[x×]\s*(\d+)', caseSensitive: false)
+        .firstMatch(subtitle);
+    final fallbackReps = RegExp(r'(\d+)\s*(?:rep|repetisi)', caseSensitive: false).firstMatch(value);
+    final setCount = (int.tryParse(setMatch?.group(1) ?? '') ?? 1).clamp(1, 127);
+    final reps = (int.tryParse(setMatch?.group(2) ?? fallbackReps?.group(1) ?? '') ?? 0)
+        .clamp(0, 2147483647);
+    final weightMatch = RegExp(r'(\d+(?:[.,]\d+)?)\s*kg', caseSensitive: false).firstMatch(value);
+    final parsedWeight = double.tryParse(weightMatch?.group(1)?.replaceAll(',', '.') ?? '') ?? 0.0;
+    final weight = double.parse(parsedWeight.clamp(0, 9999.99).toStringAsFixed(2));
+    final setDuration = double.parse((durationMinutes / setCount).toStringAsFixed(2));
+    return {
+      'sets': setCount,
+      'reps': reps,
+      'weight': weight,
+      'duration': setDuration,
+    };
+  }
+
+  Future<String?> addWorkout({
     required String title,
     required String subtitle,
     required String value,
@@ -410,17 +641,44 @@ class AppState extends ChangeNotifier {
 
     if (!_isGuestMode && _userProfile.id != null) {
       try {
-        await ApiService.createWorkoutLog(
+        final exerciseId = await _ensureExercise(name: title, category: category);
+        final workoutResponse = await ApiService.createWorkoutLog(
           _userProfile.id!,
           todayStr,
           durationMinutes,
           totalKaloriTerbakar: (durationMinutes * 7.0),
-          catatan: '$title - $subtitle',
+          catatan:
+              '$title - $subtitle [[category:${category.name}]] [[value:${Uri.encodeComponent(value)}]] [[time:$timeStr]]',
         );
+        final workoutId = _recordId(_recordFromResponse(workoutResponse));
+        if (workoutId == null) {
+          throw ApiException('Backend tidak mengembalikan ID log latihan yang valid.', 502);
+        }
+
+        final parsedSet = _parseWorkoutSet(subtitle, value, durationMinutes);
+        final setCount = parsedSet['sets']!.toInt();
+        final regularSetDuration = parsedSet['duration']!.toDouble();
+        for (var setNumber = 1; setNumber <= setCount; setNumber++) {
+          final setDuration = setNumber == setCount
+              ? double.parse(
+                  (durationMinutes - regularSetDuration * (setCount - 1)).toStringAsFixed(2),
+                )
+              : regularSetDuration;
+          await ApiService.createWorkoutLogItem(
+            workoutLogId: workoutId,
+            exerciseId: exerciseId,
+            setKe: setNumber,
+            reps: parsedSet['reps']!.toInt(),
+            bebanKg: parsedSet['weight']!.toDouble(),
+            durasiMenit: setDuration,
+          );
+        }
       } catch (e) {
-        debugPrint('Failed to create workout log on server: $e');
+        debugPrint('Failed to sync workout with backend: $e');
+        return e.toString();
       }
     }
+    return null;
   }
 
   void _recalculateTotals() {
@@ -435,7 +693,104 @@ class AppState extends ChangeNotifier {
     _weeklyCalories['Kam'] = _caloriesConsumed;
   }
 
-  Future<void> addMeal(MealEntry meal) async {
+  Future<void> _syncMealItems(MealEntry meal) async {
+    final logId = meal.nutritionLogId;
+    if (logId == null) return;
+
+    final ingredients = meal.ingredients.isEmpty
+        ? [Ingredient(name: meal.title, detail: meal.portionInfo, calories: meal.totalCalories)]
+        : meal.ingredients;
+    final caloriesTotal = ingredients.fold<int>(0, (total, item) => total + item.calories);
+    final gramsByIngredient = ingredients.map((item) => _parseGrams(item.detail)).toList();
+    final unknownIndexes = <int>[];
+    var knownGrams = 0.0;
+    for (var index = 0; index < gramsByIngredient.length; index++) {
+      final grams = gramsByIngredient[index];
+      if (grams == null) {
+        unknownIndexes.add(index);
+      } else {
+        knownGrams += grams;
+      }
+    }
+    if (unknownIndexes.isNotEmpty) {
+      final totalPortionGrams = _parseGrams(meal.portionInfo) ?? knownGrams + unknownIndexes.length * 100.0;
+      final remainingGrams = (totalPortionGrams - knownGrams).clamp(0.0, 999999.99).toDouble();
+      final unknownCalories = unknownIndexes.fold<int>(
+        0,
+        (total, index) => total + ingredients[index].calories,
+      );
+      for (final index in unknownIndexes) {
+        final portion = unknownCalories > 0
+            ? remainingGrams * ingredients[index].calories / unknownCalories
+            : remainingGrams / unknownIndexes.length;
+        gramsByIngredient[index] = double.parse(portion.clamp(0.01, 999999.99).toStringAsFixed(2));
+      }
+    }
+
+    final itemIds = <int>[];
+    final foodIds = <int>[];
+    final foodCatalog = await ApiService.getFoods();
+
+    for (var index = 0; index < ingredients.length; index++) {
+      final ingredient = ingredients[index];
+      final grams = gramsByIngredient[index] ?? _gramsFrom(meal.portionInfo);
+      final ratio = caloriesTotal > 0 ? ingredient.calories / caloriesTotal : 1 / ingredients.length;
+      final protein = double.parse((meal.proteinG * ratio).toStringAsFixed(2));
+      final carbs = double.parse((meal.carbsG * ratio).toStringAsFixed(2));
+      final fat = double.parse((meal.fatG * ratio).toStringAsFixed(2));
+      final foodId = await _ensureFood(
+        name: ingredient.name,
+        caloriesPer100g: _per100g(ingredient.calories.toDouble(), grams),
+        proteinPer100g: _per100g(protein, grams),
+        carbsPer100g: _per100g(carbs, grams),
+        fatPer100g: _per100g(fat, grams),
+        catalog: foodCatalog,
+      );
+
+      if (index < meal.nutritionLogItemIds.length) {
+        final itemId = meal.nutritionLogItemIds[index];
+        await ApiService.updateNutritionLogItem(
+          id: itemId,
+          foodId: foodId,
+          jumlahGram: grams,
+          kalori: ingredient.calories.toDouble(),
+          proteinG: protein,
+          carbsG: carbs,
+          fatG: fat,
+        );
+        itemIds.add(itemId);
+      } else {
+        final response = await ApiService.createNutritionLogItem(
+          logId,
+          foodId,
+          grams,
+          ingredient.calories.toDouble(),
+          protein,
+          carbsG: carbs,
+          fatG: fat,
+        );
+        final itemId = _recordId(_recordFromResponse(response));
+        if (itemId == null) {
+          throw ApiException('Backend tidak mengembalikan ID item nutrisi yang valid.', 502);
+        }
+        itemIds.add(itemId);
+        meal.nutritionLogItemIds = [
+          ...itemIds,
+          ...meal.nutritionLogItemIds.skip(itemIds.length),
+        ];
+      }
+      foodIds.add(foodId);
+    }
+
+    for (final itemId in meal.nutritionLogItemIds.skip(ingredients.length)) {
+      await ApiService.deleteNutritionLogItem(itemId);
+    }
+    meal
+      ..nutritionLogItemIds = itemIds
+      ..foodIds = foodIds;
+  }
+
+  Future<String?> addMeal(MealEntry meal) async {
     _meals.insert(0, meal);
     _currentMeal = meal;
     _recalculateTotals();
@@ -454,53 +809,26 @@ class AppState extends ChangeNotifier {
         }
 
         final todayStr = DateTime.now().toIso8601String().split('T').first;
-        final res = await ApiService.createNutritionLog(
+        final response = await ApiService.createNutritionLog(
           _userProfile.id!,
           todayStr,
           waktuMakan,
         );
-
-        final Map<String, dynamic> logData = (res['data'] is Map<String, dynamic>)
-            ? res['data'] as Map<String, dynamic>
-            : res;
-        final logId = logData['id'] is int ? logData['id'] as int : int.tryParse(logData['id']?.toString() ?? '');
-
-        if (logId != null && meal.ingredients.isNotEmpty) {
-          try {
-            final foods = await ApiService.getFoods();
-            int foodId = 1;
-            if (foods.isNotEmpty && foods[0] is Map && foods[0]['id'] != null) {
-              foodId = int.tryParse(foods[0]['id'].toString()) ?? 1;
-            } else {
-              try {
-                final newFoodRes = await ApiService.createFood(nama: meal.title);
-                final foodData = (newFoodRes['data'] is Map<String, dynamic>)
-                    ? newFoodRes['data'] as Map<String, dynamic>
-                    : newFoodRes;
-                foodId = int.tryParse(foodData['id']?.toString() ?? '') ?? 1;
-              } catch (_) {}
-            }
-
-            await ApiService.createNutritionLogItem(
-              logId,
-              foodId,
-              100.0,
-              meal.totalCalories.toDouble(),
-              meal.proteinG.toDouble(),
-              carbsG: meal.carbsG.toDouble(),
-              fatG: meal.fatG.toDouble(),
-            );
-          } catch (e) {
-            debugPrint('Failed to create nutrition log item on server: $e');
-          }
+        final logId = _recordId(_recordFromResponse(response));
+        if (logId == null) {
+          throw ApiException('Backend tidak mengembalikan ID log nutrisi yang valid.', 502);
         }
+        meal.nutritionLogId = logId;
+        await _syncMealItems(meal);
       } catch (e) {
-        debugPrint('Failed to create nutrition log on server: $e');
+        debugPrint('Failed to sync nutrition log with backend: $e');
+        return e.toString();
       }
     }
+    return null;
   }
 
-  Future<void> updateMeal(MealEntry meal) async {
+  Future<String?> updateMeal(MealEntry meal) async {
     final index = _meals.indexWhere((m) => m.id == meal.id);
     if (index != -1) {
       _meals[index] = meal;
@@ -510,26 +838,35 @@ class AppState extends ChangeNotifier {
     _currentMeal = meal;
     _recalculateTotals();
     notifyListeners();
+
+    if (!_isGuestMode && meal.nutritionLogId != null) {
+      try {
+        await _syncMealItems(meal);
+      } catch (e) {
+        debugPrint('Failed to sync nutrition update with backend: $e');
+        return e.toString();
+      }
+    }
+    return null;
   }
 
   Future<void> deleteMeal(String id) async {
+    MealEntry? meal;
+    for (final entry in _meals) {
+      if (entry.id == id) {
+        meal = entry;
+        break;
+      }
+    }
+    if (meal != null && !_isGuestMode && meal.nutritionLogId != null) {
+      await ApiService.deleteNutritionLog(meal.nutritionLogId!);
+    }
     _meals.removeWhere((m) => m.id == id);
     _recalculateTotals();
     notifyListeners();
-
-    if (!_isGuestMode) {
-      try {
-        final numericId = int.tryParse(id);
-        if (numericId != null) {
-          await ApiService.deleteNutritionLog(numericId);
-        }
-      } catch (e) {
-        debugPrint('Failed to delete nutrition log on server: $e');
-      }
-    }
   }
 
-  Future<void> logMealAgain([MealEntry? meal]) async {
+  Future<String?> logMealAgain([MealEntry? meal]) async {
     final targetMeal = meal ?? currentMeal;
     final duplicated = MealEntry(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
@@ -543,6 +880,6 @@ class AppState extends ChangeNotifier {
       fatG: targetMeal.fatG,
       ingredients: targetMeal.ingredients.map((i) => Ingredient(name: i.name, detail: i.detail, calories: i.calories)).toList(),
     );
-    await addMeal(duplicated);
+    return addMeal(duplicated);
   }
 }

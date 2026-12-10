@@ -53,13 +53,17 @@ class _AddFoodSheetState extends State<AddFoodSheet> {
       ],
     );
 
-    state.addMeal(newMeal);
+    final syncError = await state.addMeal(newMeal);
 
     if (mounted) {
       Navigator.pop(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Makanan "$title" ($kcal kkal) berhasil dicatat!'),
+          content: Text(
+            syncError == null
+                ? 'Makanan "$title" ($kcal kkal) berhasil dicatat!'
+                : 'Makanan dicatat, tetapi gagal disinkronkan: $syncError',
+          ),
           backgroundColor: AppColors.darkCharcoal,
           behavior: SnackBarBehavior.floating,
         ),

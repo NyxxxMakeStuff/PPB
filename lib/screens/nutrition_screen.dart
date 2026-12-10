@@ -28,12 +28,14 @@ class NutritionScreen extends StatelessWidget {
   }
 
   void _logMealAgain(BuildContext context, AppState state, MealEntry meal) async {
-    await state.logMealAgain(meal);
+    final syncError = await state.logMealAgain(meal);
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Catatan "${meal.title}" (+${meal.totalCalories} kkal) ditambahkan ke hari ini!',
+            syncError == null
+                ? 'Catatan "${meal.title}" (+${meal.totalCalories} kkal) ditambahkan ke hari ini!'
+                : 'Catatan ditambahkan, tetapi gagal disinkronkan: $syncError',
           ),
           backgroundColor: AppColors.darkCharcoal,
           behavior: SnackBarBehavior.floating,
@@ -44,7 +46,21 @@ class NutritionScreen extends StatelessWidget {
   }
 
   void _deleteMeal(BuildContext context, AppState state, MealEntry meal) async {
-    await state.deleteMeal(meal.id);
+    try {
+      await state.deleteMeal(meal.id);
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Gagal menghapus catatan: $e'),
+            backgroundColor: AppColors.darkCharcoal,
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+      return;
+    }
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

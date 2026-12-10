@@ -40,9 +40,9 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
     _targetFatController.text = user.targetFatG.toString();
   }
 
-  void _saveProfile() {
+  void _saveProfile() async {
     final state = AppStateProvider.of(context);
-    state.updateUserTargets(
+    final syncError = await state.updateUserTargets(
       weightKg: int.tryParse(_weightController.text) ?? state.userProfile.weightKg,
       heightCm: int.tryParse(_heightController.text) ?? state.userProfile.heightCm,
       targetKcal: int.tryParse(_targetKcalController.text) ?? state.userProfile.targetKcal,
@@ -51,10 +51,15 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
       targetFatG: int.tryParse(_targetFatController.text) ?? state.userProfile.targetFatG,
     );
 
+    if (!mounted) return;
     Navigator.pop(context);
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Target profil berhasil diperbarui!'),
+      SnackBar(
+        content: Text(
+          syncError == null
+              ? 'Target profil berhasil diperbarui!'
+              : 'Profil diperbarui, tetapi gagal disinkronkan: $syncError',
+        ),
         backgroundColor: AppColors.darkCharcoal,
         behavior: SnackBarBehavior.floating,
       ),

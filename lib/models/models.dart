@@ -141,8 +141,32 @@ class WorkoutItem {
   });
 
   factory WorkoutItem.fromJson(Map<String, dynamic> json) {
-    final catStr = (json['kategori'] ?? json['category'] ?? '').toString().toLowerCase();
-    final notes = json['catatan']?.toString() ?? json['title']?.toString() ?? 'Latihan';
+    final rawNotes = json['catatan']?.toString() ?? json['title']?.toString() ?? 'Latihan';
+    var notes = rawNotes;
+    String? savedValue;
+    String? savedTime;
+    final timeMatch = RegExp(r'\s+\[\[time:([^\]]*)\]\]$').firstMatch(notes);
+    if (timeMatch != null) {
+      savedTime = timeMatch.group(1);
+      notes = notes.substring(0, timeMatch.start);
+    }
+    final valueMatch = RegExp(r'\s+\[\[value:([^\]]*)\]\]$').firstMatch(notes);
+    if (valueMatch != null) {
+      try {
+        savedValue = Uri.decodeComponent(valueMatch.group(1)!);
+      } on FormatException {
+        savedValue = valueMatch.group(1);
+      }
+      notes = notes.substring(0, valueMatch.start);
+    }
+    final categoryMatch = RegExp(r'\s+\[\[category:(beban|kardio|core)\]\]$')
+        .firstMatch(notes);
+    final catStr = (categoryMatch?.group(1) ?? json['kategori'] ?? json['category'] ?? '')
+        .toString()
+        .toLowerCase();
+    if (categoryMatch != null) {
+      notes = notes.substring(0, categoryMatch.start);
+    }
 
     String title = notes;
     String subtitle = json['rincian']?.toString() ?? 'Sesi latihan';
@@ -157,13 +181,15 @@ class WorkoutItem {
     WorkoutCategory category = WorkoutCategory.beban;
     Color catColor = const Color(0xFF386B49);
 
-    if (combinedStr.contains('kardio') ||
+    if (catStr == 'kardio' ||
+        combinedStr.contains('kardio') ||
         combinedStr.contains('cardio') ||
         combinedStr.contains('lari') ||
         combinedStr.contains('running')) {
       category = WorkoutCategory.kardio;
       catColor = const Color(0xFFD89B33);
-    } else if (combinedStr.contains('core') ||
+    } else if (catStr == 'core' ||
+        combinedStr.contains('core') ||
         combinedStr.contains('plank') ||
         combinedStr.contains('abs')) {
       category = WorkoutCategory.core;
@@ -193,10 +219,10 @@ class WorkoutItem {
 
     return WorkoutItem(
       id: json['id']?.toString() ?? DateTime.now().millisecondsSinceEpoch.toString(),
-      time: json['waktu']?.toString() ?? '07.00',
+      time: json['waktu']?.toString() ?? savedTime ?? '07.00',
       title: title,
       subtitle: json['rincian']?.toString() ?? subtitle,
-      value: json['nilai']?.toString() ?? '$duration mnt',
+      value: json['nilai']?.toString() ?? savedValue ?? '$duration mnt',
       category: category,
       categoryColor: catColor,
       dateGroup: dateGroup,
@@ -227,6 +253,9 @@ class MealEntry {
   int carbsG;
   int fatG;
   List<Ingredient> ingredients;
+  int? nutritionLogId;
+  List<int> nutritionLogItemIds;
+  List<int> foodIds;
 
   MealEntry({
     required this.id,
@@ -239,5 +268,9 @@ class MealEntry {
     required this.carbsG,
     required this.fatG,
     required this.ingredients,
-  });
+    this.nutritionLogId,
+    List<int>? nutritionLogItemIds,
+    List<int>? foodIds,
+  })  : nutritionLogItemIds = nutritionLogItemIds ?? [],
+        foodIds = foodIds ?? [];
 }

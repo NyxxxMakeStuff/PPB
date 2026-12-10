@@ -17,12 +17,12 @@ class _AddWorkoutSheetState extends State<AddWorkoutSheet> {
   WorkoutCategory _selectedCategory = WorkoutCategory.beban;
   int _durationMins = 15;
 
-  void _saveWorkout() {
+  void _saveWorkout() async {
     final title = _titleController.text.trim();
     if (title.isEmpty) return;
 
     final state = AppStateProvider.of(context);
-    state.addWorkout(
+    final syncError = await state.addWorkout(
       title: title,
       subtitle: _setsController.text.trim(),
       value: _valueController.text.trim(),
@@ -30,10 +30,15 @@ class _AddWorkoutSheetState extends State<AddWorkoutSheet> {
       durationMinutes: _durationMins,
     );
 
+    if (!mounted) return;
     Navigator.pop(context);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Latihan "$title" berhasil dicatat!'),
+        content: Text(
+          syncError == null
+              ? 'Latihan "$title" berhasil dicatat!'
+              : 'Latihan dicatat, tetapi gagal disinkronkan: $syncError',
+        ),
         backgroundColor: AppColors.darkCharcoal,
         behavior: SnackBarBehavior.floating,
       ),

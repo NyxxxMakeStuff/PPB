@@ -9,9 +9,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 class ApiService {
   static String get baseUrl {
     if (!kIsWeb && Platform.isAndroid) {
-      return 'http://192.168.43.95:3000/api';
+      return 'http://192.168.1.3:3000/api';
     }
-    return 'http://192.168.43.95:3000/api';
+    return 'http://192.168.1.3:3000/api';
   }
 
   static const String _accessTokenKey = 'access_token';
@@ -291,24 +291,43 @@ class ApiService {
     return _parseResponse(response);
   }
 
+  static Future<List<dynamic>> _getAllRecords(String resource) async {
+    const limit = 100;
+    final records = <dynamic>[];
+    var page = 1;
+    while (true) {
+      final url = Uri.parse('$baseUrl/$resource?page=$page&limit=$limit');
+      debugPrint('API GET $resource page $page: $url');
+      final response = await _authedRequest((headers) => http.get(url, headers: headers));
+      final data = _parseResponse(response);
+      if (data is List) {
+        records.addAll(data);
+        break;
+      }
+      if (data is! Map || data['data'] is! List) {
+        throw ApiException('Format daftar $resource dari backend tidak valid.', 502);
+      }
+
+      final pageRecords = data['data'] as List;
+      records.addAll(pageRecords);
+      final pagination = data['pagination'];
+      final total = pagination is Map ? int.tryParse(pagination['total']?.toString() ?? '') : null;
+      if (pageRecords.isEmpty || pageRecords.length < limit || total == null || records.length >= total) break;
+      page++;
+    }
+    return records;
+  }
+
   static Future<List<dynamic>> getBodyWeightLogs() async {
-    final url = Uri.parse('$baseUrl/body_weight_logs');
-    debugPrint('API GET body_weight_logs: $url');
-    final response = await _authedRequest((headers) => http.get(url, headers: headers));
-    final data = _parseResponse(response);
-    if (data is List) return data;
-    if (data is Map && data['data'] is List) return data['data'];
-    return [];
+    return _getAllRecords('body_weight_logs');
   }
 
   static Future<List<dynamic>> getWorkoutLogs() async {
-    final url = Uri.parse('$baseUrl/workout_logs');
-    debugPrint('API GET workout_logs: $url');
-    final response = await _authedRequest((headers) => http.get(url, headers: headers));
-    final data = _parseResponse(response);
-    if (data is List) return data;
-    if (data is Map && data['data'] is List) return data['data'];
-    return [];
+    return _getAllRecords('workout_logs');
+  }
+
+  static Future<List<dynamic>> getWorkoutLogItems() async {
+    return _getAllRecords('workout_log_items');
   }
 
   static Future<Map<String, dynamic>> createWorkoutLog(
@@ -338,14 +357,58 @@ class ApiService {
     return _parseResponse(response);
   }
 
+  static Future<Map<String, dynamic>> createWorkoutLogItem({
+    required int workoutLogId,
+    required int exerciseId,
+    required int setKe,
+    required int reps,
+    required double bebanKg,
+    required double durasiMenit,
+  }) async {
+    final url = Uri.parse('$baseUrl/workout_log_items');
+    debugPrint('API POST workout_log_items: $url');
+    final response = await _authedRequest(
+      (headers) => http.post(
+        url,
+        headers: headers,
+        body: jsonEncode({
+          'workout_log_id': workoutLogId,
+          'exercise_id': exerciseId,
+          'set_ke': setKe,
+          'reps': reps,
+          'beban_kg': bebanKg,
+          'durasi_menit': durasiMenit,
+        }),
+      ),
+    );
+    return _parseResponse(response);
+  }
+
+  static Future<Map<String, dynamic>> createExercise({
+    required String nama,
+    required String kategori,
+    required String ototUtama,
+    required double metValue,
+  }) async {
+    final url = Uri.parse('$baseUrl/exercises');
+    debugPrint('API POST exercises: $url');
+    final response = await _authedRequest(
+      (headers) => http.post(
+        url,
+        headers: headers,
+        body: jsonEncode({
+          'nama': nama,
+          'kategori': kategori,
+          'otot_utama': ototUtama,
+          'met_value': metValue,
+        }),
+      ),
+    );
+    return _parseResponse(response);
+  }
+
   static Future<List<dynamic>> getNutritionLogs() async {
-    final url = Uri.parse('$baseUrl/nutrition_logs');
-    debugPrint('API GET nutrition_logs: $url');
-    final response = await _authedRequest((headers) => http.get(url, headers: headers));
-    final data = _parseResponse(response);
-    if (data is List) return data;
-    if (data is Map && data['data'] is List) return data['data'];
-    return [];
+    return _getAllRecords('nutrition_logs');
   }
 
   static Future<Map<String, dynamic>> createNutritionLog(
@@ -377,13 +440,7 @@ class ApiService {
   }
 
   static Future<List<dynamic>> getNutritionLogItems() async {
-    final url = Uri.parse('$baseUrl/nutrition_log_items');
-    debugPrint('API GET nutrition_log_items: $url');
-    final response = await _authedRequest((headers) => http.get(url, headers: headers));
-    final data = _parseResponse(response);
-    if (data is List) return data;
-    if (data is Map && data['data'] is List) return data['data'];
-    return [];
+    return _getAllRecords('nutrition_log_items');
   }
 
   static Future<Map<String, dynamic>> createNutritionLogItem(
@@ -415,6 +472,41 @@ class ApiService {
     return _parseResponse(response);
   }
 
+  static Future<Map<String, dynamic>> updateNutritionLogItem({
+    required int id,
+    required int foodId,
+    required double jumlahGram,
+    required double kalori,
+    required double proteinG,
+    required double carbsG,
+    required double fatG,
+  }) async {
+    final url = Uri.parse('$baseUrl/nutrition_log_items/$id');
+    debugPrint('API PATCH nutrition_log_items/$id: $url');
+    final response = await _authedRequest(
+      (headers) => http.patch(
+        url,
+        headers: headers,
+        body: jsonEncode({
+          'food_id': foodId,
+          'jumlah_gram': jumlahGram,
+          'kalori': kalori,
+          'protein_g': proteinG,
+          'karbo_g': carbsG,
+          'lemak_g': fatG,
+        }),
+      ),
+    );
+    return _parseResponse(response);
+  }
+
+  static Future<Map<String, dynamic>> deleteNutritionLogItem(int id) async {
+    final url = Uri.parse('$baseUrl/nutrition_log_items/$id');
+    debugPrint('API DELETE nutrition_log_items/$id: $url');
+    final response = await _authedRequest((headers) => http.delete(url, headers: headers));
+    return _parseResponse(response);
+  }
+
   static Future<Map<String, dynamic>> createFood({
     required String nama,
     double kaloriPer100g = 100.0,
@@ -441,23 +533,11 @@ class ApiService {
   }
 
   static Future<List<dynamic>> getFoods() async {
-    final url = Uri.parse('$baseUrl/foods');
-    debugPrint('API GET foods: $url');
-    final response = await _authedRequest((headers) => http.get(url, headers: headers));
-    final data = _parseResponse(response);
-    if (data is List) return data;
-    if (data is Map && data['data'] is List) return data['data'];
-    return [];
+    return _getAllRecords('foods');
   }
 
   static Future<List<dynamic>> getExercises() async {
-    final url = Uri.parse('$baseUrl/exercises');
-    debugPrint('API GET exercises: $url');
-    final response = await _authedRequest((headers) => http.get(url, headers: headers));
-    final data = _parseResponse(response);
-    if (data is List) return data;
-    if (data is Map && data['data'] is List) return data['data'];
-    return [];
+    return _getAllRecords('exercises');
   }
 
   static dynamic _parseResponse(http.Response response) {

@@ -24,7 +24,7 @@ class _EditMealSheetState extends State<EditMealSheet> {
     )).toList();
   }
 
-  void _saveChanges() {
+  void _saveChanges() async {
     final state = AppStateProvider.of(context);
     int newTotal = 0;
     for (var ing in _ingredients) {
@@ -42,13 +42,21 @@ class _EditMealSheetState extends State<EditMealSheet> {
       carbsG: widget.meal.carbsG,
       fatG: widget.meal.fatG,
       ingredients: _ingredients,
+      nutritionLogId: widget.meal.nutritionLogId,
+      nutritionLogItemIds: widget.meal.nutritionLogItemIds,
+      foodIds: widget.meal.foodIds,
     );
 
-    state.updateMeal(updatedMeal);
+    final syncError = await state.updateMeal(updatedMeal);
+    if (!mounted) return;
     Navigator.pop(context);
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Jurnal nutrisi berhasil diperbarui!'),
+      SnackBar(
+        content: Text(
+          syncError == null
+              ? 'Jurnal nutrisi berhasil diperbarui!'
+              : 'Jurnal diperbarui, tetapi gagal disinkronkan: $syncError',
+        ),
         backgroundColor: AppColors.darkCharcoal,
         behavior: SnackBarBehavior.floating,
       ),
