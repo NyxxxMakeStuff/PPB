@@ -10,7 +10,7 @@ class ApiService {
   static String get baseUrl {
     const override = String.fromEnvironment('API_BASE_URL');
     if (override.isNotEmpty) return override;
-    return 'http://192.168.1.46:3000/api';
+    return 'http://50.0.0.176:3000/api';
   }
 
   static const String _accessTokenKey = 'access_token';

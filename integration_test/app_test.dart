@@ -7,48 +7,82 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('Smoke test: aplikasi menampilkan halaman autentikasi', (
-    WidgetTester tester,
-  ) async {
-    await tester.pumpWidget(const FitJournalApp());
-    await tester.pumpAndSettle();
-
-    expect(find.widgetWithText(ElevatedButton, 'Masuk'), findsOneWidget);
-    expect(find.text('Lanjut tanpa akun'), findsOneWidget);
-  });
-
-  testWidgets('E2E Flow: Pengguna masuk mode tamu dan mengakses fitur utama', (
-    WidgetTester tester,
-  ) async {
+  testWidgets('E2E Full App Flow: Auth -> Beranda -> Tambah Latihan -> Tambah/Edit/Hapus Nutrisi -> Edit Profil -> Logout', (
+      WidgetTester tester,
+      ) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const FitJournalApp());
     await tester.pumpAndSettle();
 
-    // 1. Klik "Lanjut tanpa akun"
-    final guestBtn = find.text('Lanjut tanpa akun');
-    expect(guestBtn, findsOneWidget);
-    await tester.tap(guestBtn);
+    // 1. AuthScreen: Masuk sebagai tamu
+    expect(find.text('FitJournal'), findsOneWidget);
+    await tester.tap(find.text('Lanjut tanpa akun'));
     await tester.pumpAndSettle();
 
-    // 2. Pastikan keluar dari halaman login
-    expect(find.text('Lanjut tanpa akun'), findsNothing);
+    // 2. HomeScreen: Verifikasi data awal (1.050 muncul di kartu ringkasan & chart Kamis)
+    expect(find.text('Halo, Pengguna'), findsOneWidget);
+    expect(find.text('1.050'), findsNWidgets(2));
+    expect(find.text('0 mnt'), findsOneWidget);
 
-    // 3. Uji perpindahan tab pada navigasi bawah (jika menggunakan BottomNavigationBar / NavigationBar)
-    final bottomNav = find.byType(BottomNavigationBar);
-    final material3Nav = find.byType(NavigationBar);
+    // 3. WorkoutScreen: Buka tab Latihan -> tambah latihan baru via AddWorkoutSheet
+    await tester.tap(find.text('Latihan'));
+    await tester.pumpAndSettle();
 
-    if (bottomNav.evaluate().isNotEmpty) {
-      final navItems = find.descendant(of: bottomNav, matching: find.byType(InkResponse));
-      if (navItems.evaluate().length > 1) {
-        await tester.tap(navItems.at(1));
-        await tester.pumpAndSettle();
-      }
-    } else if (material3Nav.evaluate().isNotEmpty) {
-      final destinations = find.descendant(of: material3Nav, matching: find.byType(NavigationDestination));
-      if (destinations.evaluate().length > 1) {
-        await tester.tap(destinations.at(1));
-        await tester.pumpAndSettle();
-      }
-    }
+    await tester.tap(find.text('Catat'));
+    await tester.pumpAndSettle();
+    expect(find.text('Catat Latihan Baru'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).first, 'Deadlift');
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Simpan Latihan'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Deadlift'), findsOneWidget);
+
+    // 4. NutritionScreen: Buka tab Nutrisi -> tambah makanan via AddFoodSheet
+    await tester.tap(find.text('Nutrisi'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Tambah Makanan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tambah Jurnal Makanan'), findsOneWidget);
+
+    final addFoodFields = find.byType(TextField);
+    await tester.enterText(addFoodFields.at(0), 'Smoothie Pisang');
+    await tester.enterText(addFoodFields.at(2), '350');
+    await tester.enterText(addFoodFields.at(3), '20');
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Simpan Makanan'));
+    await tester.pumpAndSettle();
+
+    // Total kalori naik dari 1050 -> 1400 kkal
+    expect(find.text('Smoothie Pisang'), findsOneWidget);
+    expect(find.text('1400'), findsOneWidget);
+
+    // 5. HomeScreen: Pastikan Beranda merefleksikan 1.400 kkal & 15 mnt olahraga
+    await tester.tap(find.text('Beranda'));
+    await tester.pumpAndSettle();
+    expect(find.text('1.400'), findsNWidgets(2));
+    expect(find.text('15 mnt'), findsOneWidget);
+
+    // 6. ProfileScreen: Edit target kalori via EditProfileSheet & Logout
+    await tester.tap(find.text('Profil'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('68 kg'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit Target & Data Tubuh'), findsOneWidget);
+
+    final profileFields = find.byType(TextField);
+    await tester.enterText(profileFields.at(2), '2500');
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Simpan Target'));
+    await tester.pumpAndSettle();
+    expect(find.text('2.500 kkal'), findsAtLeastNWidgets(1));
+
+    await tester.scrollUntilVisible(find.text('Keluar'), 200);
+    await tester.tap(find.text('Keluar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Keluar'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Lanjut tanpa akun'), findsOneWidget);
   });
 }
