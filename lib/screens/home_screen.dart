@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../state/app_state.dart';
 import '../models/models.dart';
+import '../widgets/gemini_recommendation_card.dart';
 
 class HomeScreen extends StatelessWidget {
   final Function(int) onNavigateTab;
@@ -230,6 +231,9 @@ class HomeScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 28),
+
+              // Gemini AI Workout Recommendation Card
+              const GeminiRecommendationCard(),
 
               // Section: Minggu ini & Kalori link
               Row(
